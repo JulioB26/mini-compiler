@@ -1,0 +1,20 @@
+// Integration 1: Euclid's GCD and the first 10 Fibonacci numbers.
+int a = 1071;
+int b = 462;
+while (b != 0) {
+    int r = a - (a / b) * b;     // a mod b
+    a = b;
+    b = r;
+}
+print(a);
+
+int f0 = 0;
+int f1 = 1;
+int i = 0;
+while (i < 10) {
+    print(f0);
+    int next = f0 + f1;
+    f0 = f1;
+    f1 = next;
+    i = i + 1;
+}
