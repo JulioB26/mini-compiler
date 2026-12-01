@@ -1,0 +1,1142 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue!50!black,citecolor=black}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\definecolor{codebg}{gray}{0.96}
+\lstdefinestyle{base}{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{gray!50},
+  columns=fullflexible, keepspaces=true,
+  showstringspaces=false, breaklines=true,
+  xleftmargin=4pt, xrightmargin=4pt, aboveskip=6pt, belowskip=6pt
+}
+\lstdefinelanguage{minilang}{
+  morekeywords={int,bool,if,else,while,print,true,false},
+  morecomment=[l]{//}, morecomment=[s]{/*}{*/}
+}
+\lstdefinelanguage{tac}{
+  morekeywords={goto,if,ifFalse,print,true,false},
+  morecomment=[l]{\#}
+}
+\lstset{style=base, keywordstyle=\bfseries, commentstyle=\color{gray!70!black}\itshape}
+
+\newcommand{\so}[1]{\textit{(SO1 -- #1)}}
+
+\begin{document}
+
+% ------------------------------------------------------------------ title
+\begin{titlepage}
+\centering
+\vspace*{1.5cm}
+{\large Universidad de las Am\'ericas Puebla\par}
+{\large School of Engineering\par}
+\vspace{2.2cm}
+{\LARGE\bfseries From Source to Execution:\par}
+\vspace{0.3cm}
+{\LARGE\bfseries Building a Complete Mini-Language Compiler\par}
+\vspace{0.8cm}
+{\large Final Project -- Technical Report\par}
+\vspace{2.2cm}
+\begin{tabular}{rl}
+\textbf{Course:} & Theory of Computation \\[4pt]
+\textbf{Team members:} & [Team member 1] -- [Student ID] \\
+ & [Team member 2] -- [Student ID] \\
+ & [Team member 3] -- [Student ID] \\[4pt]
+\textbf{Instructor:} & [Instructor name] \\[4pt]
+\textbf{Date:} & November 2026 \\[4pt]
+\textbf{Repository:} & \texttt{[repository URL]} \\[4pt]
+\textbf{Release tag:} & \texttt{v1.0} \\
+\end{tabular}
+\vfill
+{\small Student Outcome 1: ability to identify, formulate, and solve complex engineering
+problems by applying principles of engineering, science and mathematics.\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ------------------------------------------------------------------ 1
+\section{Executive Summary}
+
+We built a compiler for Mini-Lang, a small imperative language with \texttt{int} and
+\texttt{bool} variables, arithmetic, relational and logical operators, \texttt{if}/\texttt{else},
+\texttt{while} and \texttt{print}. The compiler translates a \texttt{.src} file into
+three-address code (TAC) stored as text, and a separate interpreter executes that TAC. The
+whole project is written in Python with only the standard library, so it runs on any machine
+with Python~3.10 or newer.
+
+The pipeline has five stages: a hand-written scanner, the recursive-descent parser and the
+semantic analyzer from our third partial exam, a TAC generator, and a TAC interpreter. The
+parser and analyzer were adapted to the new token interface and the analyzer now assigns a
+unique storage name to every variable. The scanner, code generator, interpreter, command-line
+scripts and test harness are new for this project.
+
+The main technical points are:
+\begin{itemize}
+  \item conditions are compiled as jumping code, which gives short-circuit evaluation of
+        \texttt{\&\&} and \texttt{||} without extra instructions;
+  \item every phase reports errors through one exception type that carries the phase name,
+        line, column and a short hint, and the scripts print the offending source line with a
+        caret;
+  \item nested scopes with shadowing are supported by renaming inner variables
+        (\texttt{x}, \texttt{x.1}, \ldots) during semantic analysis, so the flat TAC
+        namespace stays correct.
+\end{itemize}
+
+The test suite has 18 golden-file programs (4 basic, 4 control flow, 2 integration and 8
+error cases, including the two required semantic errors) and 13 unit tests for individual
+phases. In the final run all 31 tests pass (Section~\ref{sec:testing}). During development
+the tests and manual negative testing exposed five defects, which are listed with their fixes
+in Table~\ref{tab:bugs}. Sections~2--6 are organized around the four elements of the SO1
+rubric: Identify, Formulate, Evaluate and Apply resources; Section~\ref{sec:somap} summarizes
+the mapping.
+
+% ------------------------------------------------------------------ 2
+\section{Problem Framing \& Scope Control}
+\label{sec:identify}
+\so{Identify}
+
+\subsection{The problem}
+
+The goal is to turn a program written in a language we define into something a machine can
+execute, and to show with evidence that the translation is correct. The handout fixes the
+minimum language (declarations, assignment, the three operator families, \texttt{if}/\texttt{else},
+\texttt{while}, optional \texttt{print}) and the output form (TAC plus a runner). It also states
+that the parser and semantic analyzer already exist from the third partial exam, so the work
+is mostly integration: the new parts have to agree with the old ones on token kinds, AST
+shape and error conventions.
+
+\subsection{Why it is a complex engineering problem}
+
+The rubric lists seven characteristics of a complex problem. Four of them apply directly.
+
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[Many component parts (characteristic 5).] Five components with four interfaces
+  between them (text~$\to$ tokens~$\to$ AST~$\to$ typed AST~$\to$ TAC~$\to$ output). An
+  error in any one of them shows up as a wrong result at the end, often far from its cause.
+  \item[Conflicting technical issues (characteristic 1).] Several decisions pull in opposite
+  directions: readable TAC versus compact TAC, fail-fast errors versus reporting many errors,
+  a strict type system versus convenience (for example \texttt{while (n)}), and a simple flat
+  variable store in the runtime versus nested scopes in the source language.
+  \item[No obvious solution (characteristic 2).] Short-circuit evaluation is the clearest
+  case. A direct translation of \texttt{a \&\& b} into \texttt{t := a \&\& b} would evaluate
+  both sides, which is wrong when the right side can fail (\texttt{x != 0 \&\& 10 / x > 1}).
+  The correct translation needs a different code generation scheme for conditions.
+  \item[Multiple disciplines (characteristic 6).] The project combines formal language theory
+  (regular languages for tokens, context-free grammars for syntax), type systems, and software
+  engineering practice (testing, version control, documentation).
+\end{description}
+
+\subsection{Theory behind each phase}
+
+Each phase corresponds to a topic of the course, which also fixed what tool is appropriate
+for it:
+
+\begin{itemize}
+  \item \textbf{Lexical analysis.} Every token class is a regular language. Identifiers are
+  \texttt{[a-zA-Z\_]\allowbreak[a-zA-Z0-9\_]*} and integers \texttt{[0-9]+}; the union of all classes is
+  still regular, so a deterministic finite automaton recognizes it. The scanner is that DFA
+  written as a loop, with the longest-match rule to separate \texttt{<} from \texttt{<=} and
+  \texttt{intx} from \texttt{int}.
+  \item \textbf{Parsing.} Nested blocks and parenthesized expressions need a context-free
+  grammar (balanced brackets are not regular). We use an LL(1) grammar so it can be parsed
+  by recursive descent with one token of lookahead.
+  \item \textbf{Semantic analysis.} Declare-before-use and typing are context-sensitive
+  properties that a CFG cannot express, so they are checked on the AST with a symbol table
+  and inference rules for types.
+  \item \textbf{Code generation and execution.} TAC is a simple register-machine model:
+  unbounded named registers, arithmetic on at most two operands, and conditional jumps. Its
+  operational semantics is small enough to implement as an interpreter in about 170 lines.
+\end{itemize}
+
+\subsection{Scope, constraints and assumptions}
+
+Table~\ref{tab:scope} lists what we included and what we left out on purpose. The out-of-scope
+list follows the handout (no SSA, no OOP, no floating point, no advanced optimization) plus a
+few features we decided not to add so that the time went into testing.
+
+\begin{table}[!htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}P{0.47\textwidth}L@{}}
+\toprule
+\textbf{In scope} & \textbf{Out of scope (and why)} \\
+\midrule
+\texttt{int}, \texttt{bool}; declarations with optional initializer; \texttt{int a, b;}
+& Floats, strings, arrays, functions (handout lists them as optional or out of scope) \\
+\texttt{+ - * /}, unary \texttt{-}; \texttt{< <= > >= == !=}; \texttt{\&\& || !} with short circuit
+& \texttt{\%} operator (expressible as \texttt{a - (a/b)*b}), compound assignment \\
+\texttt{if}/\texttt{else}, \texttt{else if}, \texttt{while}, nested blocks with shadowing
+& \texttt{for}, \texttt{break}, \texttt{continue} (Section~7.3 shows how to add \texttt{for}) \\
+\texttt{print(expr);} for both types
+& Input statements; programs read no data \\
+Errors with phase, line, column and hint; runtime errors for division by zero and runaway loops
+& Error recovery (reporting more than one error per run) \\
+TAC text format, interpreter, CLI scripts, test harness
+& Optimization passes, native code generation \\
+\bottomrule
+\end{tabularx}
+\caption{Scope decisions.}
+\label{tab:scope}
+\end{table}
+
+We also fixed three semantic details that the handout leaves open, because each one changes
+program output: integer division truncates toward zero (as in C and Java), integers are
+unbounded (Python \texttt{int}), and a variable declared without an initializer starts at
+\texttt{0} or \texttt{false}. These are written down in \texttt{docs/language-spec.md} so that
+the expected outputs of the tests have a single definition to agree with.
+
+% ------------------------------------------------------------------ 3
+\section{Solution Design \& Justification}
+\label{sec:formulate}
+\so{Formulate}
+
+\subsection{Pipeline}
+
+Figure~\ref{fig:pipeline} shows the stages, the artifact each stage produces, and where errors
+leave the pipeline. The same diagram is in the repository as \texttt{docs/design-diagram.svg}.
+Each stage only reads the output of the stage before it, which let us test the stages one at a
+time and swap the old parser into the new pipeline without touching the other modules.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  node distance=0.55cm and 0.45cm,
+  phase/.style={draw, fill=blue!10, minimum width=1.9cm, minimum height=0.95cm, align=center, font=\small},
+  art/.style={draw, rounded corners=6pt, fill=gray!10, minimum width=1.4cm, minimum height=0.95cm, align=center, font=\small},
+  err/.style={draw=red!60!black, fill=red!8, align=center, font=\footnotesize},
+  lab/.style={font=\scriptsize\itshape, text=black!70},
+  >={Stealth[length=2mm]}
+]
+\node[art] (src) {source\\\texttt{.src}};
+\node[phase, right=of src] (lex) {Lexer};
+\node[phase, right=of lex] (par) {Parser};
+\node[phase, right=of par] (sem) {Semantic\\analyzer};
+\node[phase, right=of sem] (gen) {TAC\\generator};
+\node[art, right=of gen] (tac) {\texttt{.tac}};
+\node[phase, right=of tac] (run) {Inter-\\preter};
+\draw[->] (src) -- (lex);
+\draw[->] (lex) -- (par);
+\draw[->] (par) -- (sem);
+\draw[->] (sem) -- (gen);
+\draw[->] (gen) -- (tac);
+\draw[->] (tac) -- (run);
+\node[draw, fill=yellow!15, font=\footnotesize, align=center, below=0.9cm of sem] (sym) {symbol table\\name $\to$ type, slot};
+\draw[dashed] (sem) -- (sym);
+\node[err, below=2.3cm of par, minimum width=6.6cm] (ce) {\texttt{CompileError(phase, message, line, col, hint)}};
+\draw[->, dashed, red!60!black] (lex.south) -- (lex.south |- ce.north);
+\draw[->, dashed, red!60!black] (par.south) -- (par.south |- ce.north);
+\draw[->, dashed, red!60!black] (sym.south) -- (sym.south |- ce.north);
+\node[err, below=2.3cm of run] (re) {runtime error\\(TAC line)};
+\draw[->, dashed, red!60!black] (run) -- (re);
+\node[above=0.25cm of par.north east, font=\scriptsize] {\texttt{scripts/compile.py}};
+\node[above=0.25cm of run, font=\scriptsize] {\texttt{scripts/run.py}};
+\end{tikzpicture}
+\caption{Compiler stages, artifacts and error paths.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Interfaces between modules}
+
+The interfaces are the part of the design we spent most time on, because the handout warns
+about ``diverging token kinds'' and ``inconsistent type rules'', and because two of the
+modules were written months earlier.
+
+\paragraph{Tokens.} \texttt{Token(kind, lexeme, line, col)} is an immutable dataclass. For
+keywords and operators the kind is the lexeme itself (\texttt{"while"}, \texttt{"<="}), so the
+parser can write \texttt{self.check("<=")} and there is no separate enumeration that could fall
+out of sync with the scanner. The other kinds are \texttt{ID}, \texttt{INT} and \texttt{EOF}.
+The list always ends with exactly one \texttt{EOF} token, which the parser relies on to never
+read past the end.
+
+\paragraph{AST.} One dataclass per construct (\texttt{VarDecl}, \texttt{Assign}, \texttt{If},
+\texttt{While}, \texttt{Print}, \texttt{Block}, \texttt{IntLit}, \texttt{BoolLit},
+\texttt{Var}, \texttt{Unary}, \texttt{Binary}). Every node stores the line and column of the
+token that starts it; binary nodes store the position of the operator, which is where type
+errors are reported. Two fields are empty after parsing and filled by the analyzer:
+\texttt{type} on every expression and \texttt{storage} on every variable reference,
+declaration and assignment.
+
+\paragraph{Symbol table.} A stack of dictionaries, one per open block, mapping a source name
+to \texttt{Symbol(name, type, storage, line, col)}. Lookup walks the stack from the innermost
+scope outward; duplicate detection only looks at the innermost one. The storage name is the
+source name the first time it is declared and \texttt{name.$k$} for the $k$-th redeclaration.
+Since \texttt{.} cannot appear in an identifier, these names never collide with user
+variables.
+
+\paragraph{TAC.} \texttt{Instr(kind, dst, a, op, b, label, negate)} with seven kinds: copy,
+binary, unary, goto, conditional jump, label and print. The text form of each kind is defined
+in one function (\texttt{Instr.\_\_str\_\_} in \texttt{src/ir/tac.py}), and the interpreter
+parses that text back with one regular expression per kind. The \texttt{.tac} file is
+therefore the only contract between the compiler and the runtime, and a TAC program can also
+be written by hand (one unit test does this). Appendix~\ref{app:tac} lists the full
+instruction catalog.
+
+\subsection{Code generation scheme}
+
+Expressions in value position are flattened in post-order: the operands are generated first,
+then one instruction writes the result to a fresh temporary \texttt{t$n$}. Literals and
+variables are used directly as operands, so \texttt{x = a + 3;} becomes exactly the two
+instructions in the handout (\texttt{t1 := a + 3}, \texttt{x := t1}).
+
+Conditions are generated differently, as jumping code \cite{dragon}. The function
+\texttt{cond(e, t, f)} emits code that jumps to label \texttt{t} if \texttt{e} is true and to
+\texttt{f} if it is false, where either label may be \texttt{None}, meaning ``fall through to
+the next instruction''. The rules are:
+
+\begin{itemize}
+  \item comparison \texttt{a < b}: one \texttt{if}/\texttt{ifFalse} instruction (two when
+        neither exit falls through);
+  \item \texttt{!e}: \texttt{cond(e, f, t)}, that is, the exits swap and no instruction is
+        emitted for the negation itself;
+  \item \texttt{e1 \&\& e2}: \texttt{cond(e1, fall, f)} followed by \texttt{cond(e2, t, f)};
+        if \texttt{e1} is false control leaves before any code of \texttt{e2} runs;
+  \item \texttt{e1 || e2}: \texttt{cond(e1, t, fall)} followed by \texttt{cond(e2, t, f)};
+  \item \texttt{true}/\texttt{false} literals: a \texttt{goto} or nothing.
+\end{itemize}
+
+An \texttt{if} statement calls \texttt{cond(c, fall, Lelse)} so the \textit{then} block follows
+the test directly, and a \texttt{while} loop places a label before the test and jumps back to it
+after the body. A logical expression used as a value (\texttt{bool ok = a \&\& b;}) reuses
+\texttt{cond} and writes \texttt{true} or \texttt{false} into a temporary on each exit, so
+short-circuiting also holds outside of \texttt{if} and \texttt{while}.
+
+\subsection{Design trade-offs}
+
+\begin{table}[!htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}P{3.4cm}P{3.3cm}L@{}}
+\toprule
+\textbf{Decision} & \textbf{Alternative} & \textbf{Reason for our choice} \\
+\midrule
+Hand-written scanner & Regex tokenizer or a generator (PLY) & No dependencies, exact control over positions and error hints, and it mirrors the DFA we study in class. \\
+Recursive descent, LL(1) & LALR parser generator & Already written and validated for the partial exam; error messages are easy to tailor per rule. \\
+Braces required on \texttt{if}/\texttt{while} bodies & Allow single statements & Removes the dangling-\texttt{else} ambiguity from the grammar instead of resolving it by convention. \\
+Fail on first error & Collect all errors & Simpler and avoids cascades of follow-up errors; the cost is one error per run. \\
+Jumping code for conditions & Evaluate booleans into temporaries & Gives short-circuit semantics and fewer instructions in \texttt{if}/\texttt{while}. \\
+Text TAC + separate interpreter & Interpret the AST directly & The handout asks for an IR; a text file can be inspected, diffed in tests and written by hand. \\
+Renaming shadowed variables & Scope instructions in TAC & Keeps the runtime a flat dictionary; all scope logic stays in one phase. \\
+No implicit int/bool conversion & C-style truthiness & Matches the handout's ``boolean conditions in if/while'' rule and catches mistakes like \texttt{if (x = 1)}. \\
+\bottomrule
+\end{tabularx}
+\caption{Main design decisions.}
+\label{tab:tradeoffs}
+\end{table}
+
+\subsection{Error handling}
+
+All phases raise \texttt{CompileError(phase, message, line, col, hint)}; no phase prints
+anything itself. The driver catches the exception, formats it and exits with status~1. The
+format is the same for every phase:
+
+\begin{lstlisting}
+semantic error at line 4, col 1: undeclared variable 'total'
+    4 | total = count * 2;
+      | ^
+  hint: declare it before use, e.g. 'int total;'
+\end{lstlisting}
+
+The hint is phase-specific: a lone \texttt{\&} suggests \texttt{\&\&}, a missing \texttt{;} is
+reported right after the previous token instead of at the start of the next line, and a type
+error on a condition suggests an explicit comparison. Runtime errors (division by zero, the
+step limit of one million instructions, a jump to an unknown label in hand-written TAC) use
+the same class with the TAC line number. Because the test runner compares the first line of
+this message exactly, any change to positions or wording is caught by the tests.
+
+% ------------------------------------------------------------------ 4
+\section{Implementation Highlights}
+
+\subsection{Reused from the third partial exam versus new work}
+
+\begin{table}[!htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}P{3.6cm}cP{1.5cm}L@{}}
+\toprule
+\textbf{Module} & \textbf{Lines} & \textbf{Origin} & \textbf{Changes for the final project} \\
+\midrule
+\texttt{parser.py}, \texttt{ast.py} & 216 + 134 & Partial 3 & Reads the new \texttt{Token} list; added \texttt{int a, b;}, \texttt{else if}, positions on every node, \texttt{dump()} for \texttt{-{}-emit ast}. \\
+\texttt{analyzer.py}, \texttt{symtab.py} & 162 + 56 & Partial 3 & Records storage names for shadowed variables; error messages now carry hints. \\
+\texttt{lexer.py} & 120 & New & DFA scanner, comments, line/column tracking. \\
+\texttt{ir/tac.py}, \texttt{codegen.py} & 62 + 171 & New & TAC format and generator with jumping code. \\
+\texttt{interpreter.py} & 170 & New & TAC parser and interpreter, runtime checks. \\
+\texttt{errors.py}, \texttt{pipeline.py} & 38 + 19 & New & Shared error type and the phase chain. \\
+\texttt{scripts/*.py}, \texttt{tests/unit} & 226 + 90 & New & CLI, golden-file runner, unit tests. \\
+\bottomrule
+\end{tabularx}
+\caption{Module origin and size (lines include comments and docstrings).}
+\label{tab:modules}
+\end{table}
+
+\subsection{Short-circuit logic}
+
+Test \texttt{control/08\_short\_circuit} checks the property directly. The source and the TAC
+our compiler produces for its first two statements are:
+
+\noindent
+\begin{minipage}[t]{0.47\textwidth}
+\begin{lstlisting}[language=minilang]
+int x = 0;
+if (x != 0 && 10 / x > 1) {
+    print(1);
+} else {
+    print(0);
+}
+if (x == 0 || 10 / x > 1) {
+    print(2);
+}
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\textwidth}
+\begin{lstlisting}[language=tac]
+    x := 0
+    ifFalse x != 0 goto L1
+    t1 := 10 / x
+    ifFalse t1 > 1 goto L1
+    print 1
+    goto L2
+L1:
+    print 0
+L2:
+    if x == 0 goto L4
+    t2 := 10 / x
+    ifFalse t2 > 1 goto L3
+L4:
+    print 2
+L3:
+\end{lstlisting}
+\end{minipage}
+
+In the first statement the false exit of \texttt{x != 0} is the \textit{else} label, so the
+division at \texttt{t1 := 10 / x} is never reached when \texttt{x} is zero. In the second, the
+true exit of \texttt{x == 0} jumps over the division straight to the \textit{then} block. The
+program prints \texttt{0} and \texttt{2}; without short-circuiting it would stop with a
+division-by-zero error, so the test would fail.
+
+\subsection{Branching and looping}
+
+The if/else algorithm needs two fresh labels (one when there is no \textit{else}):
+
+\begin{lstlisting}
+if (c) A else B   =>   cond(c, fall, Lelse); A; goto Lend; Lelse: B; Lend:
+while (c) A       =>   Ltop: cond(c, fall, Lend); A; goto Ltop; Lend:
+\end{lstlisting}
+
+The test is at the top of the loop, so a loop whose condition is false at the start runs zero
+times (\texttt{while (false)} in test 06 emits a single \texttt{goto} past the body). An
+\texttt{else if} is an \texttt{If} node in the \texttt{orelse} slot, so the same algorithm
+applies recursively; the only side effect is that the end labels of the inner and outer
+\texttt{if} end up next to each other (\texttt{L9:}, \texttt{L7:}, \texttt{L5:} in test 05),
+which is harmless.
+
+\subsection{Cross-module invariants}
+
+These are the conditions each module assumes about its input. Most are enforced by
+construction; the ones marked with $\star$ are also checked by a test.
+
+\begin{enumerate}
+  \item The token list ends with exactly one \texttt{EOF}, and every token has a 1-based line
+        and column of its first character.$\star$
+  \item Keyword and operator token kinds are their own lexemes, so the parser and scanner
+        cannot disagree on a name for the same token.$\star$
+  \item After semantic analysis every expression has \texttt{type} in \{\texttt{int},
+        \texttt{bool}\} and every name has a \texttt{storage} value. The code generator
+        never sees an unchecked tree, because \texttt{compile\_source} always runs the
+        analyzer first.
+  \item Storage names are unique per declaration and cannot clash with temporaries:
+        identifiers shaped like \texttt{t$n$} always get a suffix.$\star$
+  \item Every variable is assigned before it is read in the generated TAC, because each
+        declaration emits a copy. The interpreter still checks this and reports a runtime
+        error, which only triggers for hand-written TAC.
+  \item Every label used by a jump is defined exactly once. The generator only creates labels
+        through \texttt{new\_label()} and places each one once; the interpreter checks for
+        duplicates and undefined targets.$\star$
+  \item Conditions in TAC jumps are \texttt{bool} values. This follows from invariant 3 and
+        the typing rule for \texttt{if}/\texttt{while}.$\star$
+\end{enumerate}
+
+% ------------------------------------------------------------------ 5
+\section{Testing Strategy \& Result Interpretation}
+\label{sec:testing}
+\so{Evaluate solutions}
+
+\subsection{Strategy}
+
+We test at two levels. Unit tests (one file per phase in \texttt{tests/unit/}) exercise one phase at
+a time: scanner positions and longest match, the TAC produced for small inputs, and the
+interpreter on hand-written TAC. Golden-file tests run complete programs through the whole
+pipeline. For a valid program the runner compares the generated TAC with the stored
+\texttt{.tac} file and the printed output with the stored \texttt{.out} file, both exactly.
+For an error program it compares the first line of the error message with the \texttt{.err}
+file, so a test fails if the error is reported in the wrong phase, at the wrong position or
+with the wrong text.
+
+The expected outputs (\texttt{.out}) were written by hand from the meaning of each program
+before running it, and checked against known values where possible (GCD$(1071, 462) = 21$,
+the Collatz sequence of 27 takes 111 steps and peaks at 9232, $\lfloor\sqrt{1000}\rfloor =
+31$). The \texttt{.tac} files were produced by the compiler with \texttt{-{}-write-tac} and then
+read line by line before being committed; after that they work as regression tests.
+
+\subsection{Test table and results}
+
+Table~\ref{tab:tests} lists all golden tests. The last column is the result of the final run of
+\texttt{python scripts/run\_tests.py}, whose full output is reproduced in
+Appendix~\ref{app:runoutput}.
+
+\begin{table}[!htbp]
+\centering
+\small
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}lP{3.9cm}Lccc@{}}
+\toprule
+\textbf{\#} & \textbf{Test} & \textbf{What it checks} & \textbf{TAC} & \textbf{Out/Err} & \textbf{Result} \\
+\midrule
+01 & basic/declarations & default values, initializers, \texttt{int c, d = 7;} & 12 & 6 lines & PASS \\
+02 & basic/assignment & handout example \texttt{x = a + 3} & 11 & 3 lines & PASS \\
+03 & basic/arithmetic & precedence, unary minus, truncating division & 25 & 8 lines & PASS \\
+04 & basic/bool\_expressions & relational, equality, logical values & 35 & 8 lines & PASS \\
+05 & control/if\_else & handout if/else, if without else, else-if chain & 30 & 2 lines & PASS \\
+06 & control/while\_loops & sum, factorial, zero-iteration loop & 28 & 3 lines & PASS \\
+07 & control/nested\_loops & primes below 20 (nested while + if) & 26 & 8 lines & PASS \\
+08 & control/short\_circuit & guarded division with \texttt{\&\&}, \texttt{||}, \texttt{!} & 35 & 4 lines & PASS \\
+09 & errors/undeclared & undeclared variable (required) & -- & err & PASS \\
+10 & errors/type\_error & \texttt{int + bool} (required) & -- & err & PASS \\
+11 & integration/gcd\_fibonacci & Euclid's GCD, first 10 Fibonacci numbers & 27 & 11 lines & PASS \\
+12 & integration/collatz\_scopes & Collatz, integer sqrt, 3-level shadowing & 46 & 6 lines & PASS \\
+13 & errors/lexical\_error & lone \texttt{\&} & -- & err & PASS \\
+14 & errors/syntax\_error & missing \texttt{;} & -- & err & PASS \\
+15 & errors/duplicate\_decl & same name twice in a scope & -- & err & PASS \\
+16 & errors/condition\_not\_bool & \texttt{while (n)} with \texttt{int n} & -- & err & PASS \\
+17 & errors/division\_by\_zero & runtime error after partial output & 8 & out + err & PASS \\
+18 & errors/assign\_type\_error & \texttt{int = bool} & -- & err & PASS \\
+\midrule
+\multicolumn{5}{@{}l}{Golden tests} & 18/18 \\
+\multicolumn{5}{@{}l}{Unit tests (scanner 5, code generator 4, interpreter 4)} & 13/13 \\
+\bottomrule
+\end{tabularx}
+\caption{Golden test suite. ``TAC'' is the number of lines of the expected TAC.}
+\label{tab:tests}
+\end{table}
+
+\subsection{Defects found and fixed}
+
+Not every run passed. Table~\ref{tab:bugs} lists the defects we found while building the
+suite, how each one showed up, and the change that fixed it. Each fix is covered by a test so
+the defect cannot come back unnoticed.
+
+\begin{table}[!htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}P{3.1cm}P{3.4cm}LL@{}}
+\toprule
+\textbf{Defect} & \textbf{How it showed up} & \textbf{Fix} & \textbf{Guarded by} \\
+\midrule
+A user variable named \texttt{t1} shared storage with the temporary \texttt{t1} &
+Reviewing generated TAC: \texttt{int t1 = 5; int y = t1 + 1;} overwrote \texttt{t1} with 6 &
+Names matching \texttt{t[0-9]+} get a storage suffix (\texttt{t1.0}) &
+unit test \texttt{test\_temp\_named\_\allowbreak variable\_\allowbreak does\_not\_clash} \\
+Type errors read ``expects a int operand'' &
+Manual negative tests of every typing rule &
+Article chosen from the type name (``an int'', ``a bool'') &
+\texttt{.err} files 10 and 18 \\
+Runtime error message appeared before the program's earlier output &
+Running test 17 in a terminal: stderr was not buffered, stdout was &
+\texttt{run.py} flushes stdout before printing the error &
+manual check (not automated) \\
+Unit tests were not discovered by the runner &
+\texttt{run\_tests.py} crashed with ``Start directory is not importable'' &
+Added \texttt{\_\_init\_\_.py} to \texttt{tests/} and \texttt{tests/unit/} &
+every runner execution \\
+No expected TAC was written for a program that compiles but fails at run time &
+\texttt{-{}-write-tac} skipped test 17 because it has an \texttt{.err} file &
+Write the TAC whenever compilation succeeds &
+test 17 now compares 8 TAC lines \\
+\bottomrule
+\end{tabularx}
+\caption{Defects found during development.}
+\label{tab:bugs}
+\end{table}
+
+The first defect is the interesting one. The scanner and the analyzer were both correct on
+their own; the problem only existed in the combination of the analyzer's naming scheme and the
+generator's naming scheme. It is an example of the ``cross-module invariant'' issue from
+Section~4.4, and the reason invariant~4 is listed there.
+
+\subsection{End-to-end transcript}
+
+A short program, followed through every stage with \texttt{-{}-emit}. The token stream has 40
+tokens, starting \texttt{1:1 int}, \texttt{1:5 ID x}, \texttt{1:7 =}, \texttt{1:9 INT 4} and
+ending with \texttt{8:1 EOF}; the other stages are shown in full.
+
+\noindent
+\begin{minipage}[t]{0.335\textwidth}
+\begin{lstlisting}[language=minilang,basicstyle=\ttfamily\footnotesize]
+int x = 4;
+int y;
+while (x > 0 && y < 10) {
+    y = y + x * 2;
+    x = x - 1;
+}
+print(y);
+\end{lstlisting}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+-- symbols
+x   int   x   line 1
+y   int   y   line 2
+\end{lstlisting}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+-- run.py --dump-vars
+14
+x = 2
+y = 14
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.27\textwidth}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+Program
+  VarDecl int x
+    IntLit 4
+  VarDecl int y
+  While
+    Binary &&
+      Binary >
+        Var x
+        IntLit 0
+      Binary <
+        Var y
+        IntLit 10
+    Block
+      Assign y
+        Binary +
+          Var y
+          Binary *
+            Var x
+            IntLit 2
+      Assign x
+        Binary -
+          Var x
+          IntLit 1
+  Print
+    Var y
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.355\textwidth}
+\begin{lstlisting}[language=tac,basicstyle=\ttfamily\footnotesize]
+    x := 4
+    y := 0
+L1:
+    ifFalse x > 0 goto L2
+    ifFalse y < 10 goto L2
+    t1 := x * 2
+    t2 := y + t1
+    y := t2
+    t3 := x - 1
+    x := t3
+    goto L1
+L2:
+    print y
+\end{lstlisting}
+\end{minipage}
+
+\medskip
+The trace is easy to check by hand: the loop runs twice ($y = 8$ then $14$) and stops because
+$14 < 10$ is false, even though $x = 2$ is still positive. Both conditions of the
+\texttt{\&\&} jump to the same exit \texttt{L2}, which is the short-circuit pattern from
+Section~4.2.
+
+\subsection{Negative tests}
+
+The two required semantic errors produce:
+
+\begin{lstlisting}
+semantic error at line 4, col 1: undeclared variable 'total'
+    4 | total = count * 2;
+      | ^
+  hint: declare it before use, e.g. 'int total;'
+
+semantic error at line 5, col 7: operator '+' expects int operands, got int and bool
+    5 | y = x + ok;
+      |       ^
+  hint: arithmetic and ordering only work on int values
+\end{lstlisting}
+
+The other six error tests cover one more error per phase (lexical, syntax, runtime) and the
+remaining semantic rules (duplicate declaration, non-boolean condition, assignment type).
+Their messages are in Appendix~\ref{app:errors}. Test 17 is the only one where the program
+produces output before failing; the runner checks both the partial output (\texttt{3}) and
+the error (\texttt{runtime error at TAC line 7: division by zero}).
+
+\subsection{Edge cases}
+
+Besides the suite, we ran small inputs by hand to probe the boundaries, and all of them behaved
+as specified. An empty file and a file with only empty blocks compile to empty TAC and print
+nothing. \texttt{print(123456789 * 987654321);} prints \texttt{121932631112635269}, since
+integers do not overflow. \texttt{-(-5)}, \texttt{!!true} and \texttt{true \&\& false || true}
+give \texttt{5}, \texttt{true} and \texttt{true}. \texttt{1 < 2 < 3} is a type error, and so
+is \texttt{1 == true} because the operand types differ. The statement \texttt{x == 3;} is a
+syntax error (``expected `=' after `x', found `=='{}''), an unclosed \texttt{\{} is reported
+at the opening brace rather than at the end of the file, and \texttt{while (true) \{ \}} stops
+at the step limit (checked by a unit test with a limit of 1000).
+
+\subsection{Limitations}
+
+The results support the claim that the compiler is correct for the programs in the suite and
+for the constructs it exercises; they do not prove correctness for all programs. Known
+limitations are:
+
+\begin{itemize}
+  \item only the first error is reported, so fixing a file with several mistakes takes
+        several runs;
+  \item runtime errors point to the TAC line, and there is no map back to the source line;
+  \item the TAC is not optimized: every assignment from an expression goes through a
+        temporary, and an \texttt{else if} chain leaves consecutive labels;
+  \item integer semantics differ from C for very large values, because Python integers do not
+        overflow;
+  \item the suite has no randomized or generated programs; coverage comes from hand-written
+        cases only.
+\end{itemize}
+
+% ------------------------------------------------------------------ 6
+\section{Application of Tools \& Engineering Practice}
+\so{Apply resources}
+
+\subsection{Command-line tools}
+
+The project is used through three scripts, all with \texttt{-{}-help}:
+
+\begin{lstlisting}
+python scripts/compile.py input.src -o out.tac     # source -> TAC
+python scripts/compile.py input.src --emit tokens  # also: ast, symbols, tac
+python scripts/run.py out.tac                      # run TAC (or a .src directly)
+python scripts/run.py out.tac --max-steps 5000 --dump-vars
+python scripts/run_tests.py [-v] [--write-tac]     # whole test suite
+\end{lstlisting}
+
+\texttt{-{}-emit} was the most useful tool during integration: when a test failed we could see
+the token stream, the tree and the symbol table of the failing program and find which phase
+was wrong before reading any code. Both compiler scripts return exit status 1 on any error, so
+they can be chained in a shell script or a CI job (\texttt{compile.py a.src -o a.tac \&\&
+run.py a.tac}).
+
+\subsection{Libraries and techniques}
+
+We used only the Python standard library: \texttt{dataclasses} for tokens, AST nodes and TAC
+instructions, \texttt{re} for the TAC reader, \texttt{argparse} for the scripts, \texttt{unittest}
+for the unit tests and \texttt{difflib} to show differences in the golden tests (\texttt{-v}).
+The techniques come from the course and from the standard compiler literature
+\cite{dragon,cooper}: DFA-based scanning with longest match, LL(1) recursive descent with one
+method per non-terminal, attribute evaluation on the AST for types, and jumping code for
+boolean expressions. The report was written in \LaTeX\ and compiled with MiKTeX; the pipeline
+figure is drawn with TikZ.
+
+\subsection{Version control}
+
+The repository is hosted on GitHub at \texttt{[repository URL]}. The branch model is simple:
+
+\begin{itemize}
+  \item \texttt{main} only receives merged, passing work;
+  \item one feature branch per module (\texttt{feature/lexer}, \texttt{feature/codegen},
+        \texttt{feature/runtime}, \texttt{feature/tests}, \texttt{docs/report});
+  \item before merging, the author runs \texttt{python scripts/run\_tests.py} and another
+        member reviews the pull request;
+  \item commit messages describe one change each (for example ``codegen: jumping code for
+        \&\& and ||'');
+  \item the submitted version is the annotated tag \texttt{v1.0} on \texttt{main}.
+\end{itemize}
+
+The commands for the release are in Section~\ref{sec:repro}. Expected test files
+(\texttt{.tac}, \texttt{.out}, \texttt{.err}) are versioned together with the code, so a change
+to the generator that alters TAC shows up as a diff in the same pull request.
+
+\subsection{Team roles}
+
+The handout suggests four roles (Build/CI, Runtime/VM, Codegen, Docs/Testing). With three
+people we merged Build/CI into the front-end role.
+
+\begin{table}[!htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}P{3.5cm}P{4.2cm}L@{}}
+\toprule
+\textbf{Member} & \textbf{Role} & \textbf{Main responsibilities} \\
+\midrule
+{[Team member 1]} & Front end \& build & scanner, parser integration, syntax error messages, scripts, repository and release tag \\
+{[Team member 2]} & Semantics \& code generation & analyzer changes, TAC format, generator, short-circuit logic \\
+{[Team member 3]} & Runtime, docs \& testing & interpreter, test suite, README, specification, report \\
+\bottomrule
+\end{tabularx}
+\caption{Team roles.}
+\end{table}
+
+All members reviewed each other's pull requests, and the semantic analyzer, which the whole
+team wrote for the partial exam, remained shared.
+
+% ------------------------------------------------------------------ 7
+\section{Code Quality \& Documentation}
+
+\subsection{Layout and documentation}
+
+The repository follows the layout recommended in the handout: one package per phase under
+\texttt{src/} (\texttt{lexer}, \texttt{parser}, \texttt{semantics}, \texttt{ir},
+\texttt{runtime}), the three scripts under \texttt{scripts/}, golden tests grouped by category
+under \texttt{tests/}, and \texttt{README.md}, \texttt{docs/language-spec.md} and
+\texttt{docs/design-diagram.svg} for documentation. Every module starts with a docstring that
+states what it consumes and produces. Each phase is a single file of under 220 lines with no
+global state, and the only module that imports all phases is \texttt{pipeline.py}. The README
+covers requirements, commands, the module table, the instruction set, three worked examples
+(the two from the handout plus short-circuiting), error handling and limitations; the
+language specification gives the token classes, the complete EBNF grammar, scope rules, the
+typing table, runtime semantics and the source-to-TAC mapping. All code, comments and
+documents are in English.
+
+\subsection{Commented excerpt}
+
+The core of the short-circuit logic, from \texttt{src/ir/codegen.py}:
+
+\begin{lstlisting}[language=Python, morekeywords={self,None}]
+def cond(self, node, t, f):
+    """Jump to t if node is true, to f if false; None = fall through."""
+    if isinstance(node, ast.Unary) and node.op == "!":
+        self.cond(node.operand, f, t)        # swap the exits
+        return
+    if isinstance(node, ast.Binary) and node.op == "&&":
+        # If the left side is false the whole thing is false: skip right.
+        left_false = f if f is not None else self.new_label()
+        self.cond(node.left, None, left_false)
+        self.cond(node.right, t, f)
+        if f is None:                        # false exit was "fall through"
+            self.place(left_false)
+        return
+    if isinstance(node, ast.Binary) and node.op == "||":
+        # If the left side is true the whole thing is true: skip right.
+        left_true = t if t is not None else self.new_label()
+        self.cond(node.left, left_true, None)
+        self.cond(node.right, t, f)
+        if t is None:
+            self.place(left_true)
+        return
+    if isinstance(node, ast.Binary) and node.op in RELOPS:
+        a, b = self.expr(node.left), self.expr(node.right)
+        self._branch(a, node.op, b, t, f)    # if / ifFalse / if + goto
+        return
+\end{lstlisting}
+
+The excerpt is 24 lines; the full function also handles boolean literals and plain boolean
+variables. The \texttt{None} convention is what keeps the output close to hand-written TAC: a
+condition never jumps to the instruction right after itself.
+
+\subsection{Extensibility: adding a \texttt{for} loop}
+
+Adding \texttt{for (init; cond; step) \{ body \}} shows how the phases divide the work:
+
+\begin{enumerate}
+  \item \textbf{Lexer}: add \texttt{"for"} to \texttt{KEYWORDS}. No other change, since
+        keyword kinds are their lexemes.
+  \item \textbf{Grammar and parser}: add \texttt{for\_stmt = "for" "("} \texttt{(declaration | assignment)}
+        \texttt{expression ";"} \texttt{ID "=" expression ")" block} and a \texttt{For(init, cond,
+        step, body)} node. The grammar stays LL(1) because \texttt{for} is a new first token.
+  \item \textbf{Semantics}: push a scope, check \texttt{init}, require \texttt{cond} to be
+        \texttt{bool}, check \texttt{step} and \texttt{body}, pop the scope. All existing
+        helpers are reused.
+  \item \textbf{Code generation}: \texttt{init; Ltop: cond(c, fall, Lend); body; step; goto
+        Ltop; Lend:}, which is the \texttt{while} scheme plus two statements.
+  \item \textbf{Runtime}: no change. The loop is built from existing TAC instructions.
+  \item \textbf{Tests}: one golden test per new behaviour and one error test for a non-bool
+        condition.
+\end{enumerate}
+
+Neither the TAC format nor the interpreter has to change, which is the practical benefit of
+keeping the IR small.
+
+% ------------------------------------------------------------------ 8
+\section{Demonstration Plan}
+
+The presentation lasts 8--10 minutes. Each member presents the part they built. The live demo
+uses only the commands from Section~6.1, in a terminal with a large font, and the programs are
+prepared in advance.
+
+\begin{table}[!htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}P{1.6cm}P{2.3cm}P{2.5cm}L@{}}
+\toprule
+\textbf{Time} & \textbf{Segment} & \textbf{Presenter} & \textbf{Content} \\
+\midrule
+0:00--1:00 & Introduction & [Member 1] & Goal, pipeline diagram, what came from the partial exam and what is new. \\
+1:00--2:30 & Language & [Member 1] & Tokens, grammar highlights, typing rules; why braces are required. \\
+2:30--4:00 & TAC design & [Member 2] & Instruction set; jumping code and short circuit on the test 08 example. \\
+4:00--6:00 & Live demo 1: valid program & [Member 2] & \texttt{compile.py tests/integration/12\_collatz\_scopes.src -{}-emit symbols} (shows \texttt{x}, \texttt{x.1}, \texttt{x.2}), then \texttt{-o out.tac}, show part of the TAC, \texttt{run.py out.tac}: prints 111, 9232, 31, false, 12, 1. \\
+6:00--7:00 & Live demo 2: semantic error & [Member 3] & \texttt{compile.py tests/errors/10\_type\_error.src}: message with position, caret and hint; exit status 1. Then fix the line live and recompile. \\
+7:00--8:30 & Testing and bugs & [Member 3] & \texttt{run\_tests.py} (31 tests pass), the defect table, the \texttt{t1} collision as a cross-module bug. \\
+8:30--9:30 & Wrap-up & [Member 1] & Limitations, how to add a \texttt{for} loop, repository and tag \texttt{v1.0}. \\
+9:30--10:00 & Buffer / Q\&A & all & \\
+\bottomrule
+\end{tabularx}
+\caption{Presentation script.}
+\end{table}
+
+\paragraph{Backup.} If the live terminal fails, the same commands are shown from screenshots
+in the slides, and Appendix~\ref{app:runoutput} has the full test output. Before the
+presentation we run \texttt{run\_tests.py} on the presentation laptop to make sure the
+environment matches.
+
+
+% ------------------------------------------------------------------ 9
+\section{Reproducibility Appendix}
+\label{sec:repro}
+
+\paragraph{Environment used for the results in this report.}
+Windows 11 Pro (build 26200), Python 3.13.2, no third-party packages. The report was compiled
+with MiKTeX 25.12 (pdfTeX 4.23). The code only uses the standard library and has no
+platform-specific calls; it requires Python 3.10 or newer.
+
+\noindent\begin{minipage}{\linewidth}
+\noindent\textbf{Getting the code.}\par\nopagebreak
+\begin{lstlisting}
+git clone [repository URL] mini-compiler
+cd mini-compiler
+git checkout v1.0
+\end{lstlisting}
+\end{minipage}
+
+\noindent\begin{minipage}{\linewidth}
+\noindent\textbf{Running.}\par\nopagebreak
+\begin{lstlisting}
+python scripts/run_tests.py
+python scripts/compile.py tests/control/08_short_circuit.src -o out.tac
+python scripts/run.py out.tac
+python scripts/compile.py tests/errors/09_undeclared.src     # exits with status 1
+\end{lstlisting}
+\end{minipage}
+The test run takes well under a second. The last line of its output must be
+\texttt{ALL TESTS PASSED} and the exit status 0.
+
+\paragraph{Test locations.}
+Golden tests are in \texttt{tests/} under \texttt{basic}, \texttt{control}, \texttt{integration} and
+\texttt{errors}; each \texttt{NAME.src} has \texttt{NAME.tac} and \texttt{NAME.out}, or
+\texttt{NAME.err} (test 17 has all three). Unit tests are in \texttt{tests/unit/} (\texttt{test\_lexer.py}, \texttt{test\_codegen.py},
+\texttt{test\_interpreter.py}) and can also be run with
+\texttt{python -m unittest discover -s tests/unit -t .}
+
+\noindent\begin{minipage}{\linewidth}
+\noindent\textbf{Release.}\par\nopagebreak
+\begin{lstlisting}
+git tag -a v1.0 -m "Mini-Lang compiler, final project release"
+git push origin v1.0
+\end{lstlisting}
+\end{minipage}
+Tag link: \texttt{[repository URL]/releases/tag/v1.0}
+
+The report is built by running \texttt{pdflatex ID-S01-M1\_LIS.tex} twice inside
+\texttt{report/}. The appendix listings are read directly from \texttt{../tests} and
+\texttt{report/transcripts/}, so they always match the files in the repository.
+
+% ------------------------------------------------------------------ 10
+\section{References}
+\begingroup
+\renewcommand{\section}[2]{}
+\begin{thebibliography}{9}
+\bibitem{dragon} A.~V. Aho, M.~S. Lam, R.~Sethi, and J.~D. Ullman, \textit{Compilers:
+Principles, Techniques, and Tools}, 2nd ed. Boston, MA, USA: Addison-Wesley, 2006. (Ch.~3
+lexical analysis, Ch.~4 parsing, Ch.~6 intermediate code and jumping code for boolean
+expressions.)
+\bibitem{cooper} K.~D. Cooper and L.~Torczon, \textit{Engineering a Compiler}, 2nd ed.
+Burlington, MA, USA: Morgan Kaufmann, 2011.
+\bibitem{sipser} M.~Sipser, \textit{Introduction to the Theory of Computation}, 3rd ed.
+Boston, MA, USA: Cengage Learning, 2012.
+\bibitem{hmu} J.~E. Hopcroft, R.~Motwani, and J.~D. Ullman, \textit{Introduction to Automata
+Theory, Languages, and Computation}, 3rd ed. Boston, MA, USA: Addison-Wesley, 2006.
+\bibitem{nystrom} R.~Nystrom, \textit{Crafting Interpreters}. Genever Benning, 2021.
+[Online]. Available: \url{https://craftinginterpreters.com}
+\bibitem{pydocs} Python Software Foundation, ``The Python Standard Library,'' Python 3.13
+documentation. [Online]. Available: \url{https://docs.python.org/3/library/}
+\end{thebibliography}
+\endgroup
+
+% ------------------------------------------------------------------ 11
+\section{SO1 Mapping Summary}
+\label{sec:somap}
+
+Table~\ref{tab:so1} maps the project to each rubric element, with evidence a reader can check.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}P{2.6cm}P{3.2cm}L@{}}
+\toprule
+\textbf{SO1 element} & \textbf{Where} & \textbf{Evidence} \\
+\midrule
+Identify & Section 2; language spec & Four complexity characteristics tied to concrete issues (component count, conflicting choices, short circuit, multiple disciplines); explicit scope table; open semantic points fixed in writing. \\
+Formulate & Section 3; Section 4; README & Pipeline diagram; typed interfaces for tokens, AST, symbol table and TAC; jumping-code scheme grounded in formal language theory; trade-off table; invariants. \\
+Evaluate solutions & Section 5; Appendices C--D & 18 golden + 13 unit tests, all passing in the final run; defect table with root causes; full stage trace checked by hand; negative tests per phase; edge cases; stated limitations. \\
+Apply resources & Section 6; scripts; repository & CLI with per-phase \texttt{-{}-emit}, test runner with diffs, standard-library tooling, Git branches, reviews and tag, LaTeX with TikZ, team roles. \\
+\bottomrule
+\end{tabularx}
+\caption{Mapping of this project to the SO1 rubric.}
+\label{tab:so1}
+\end{table}
+
+\paragraph{Per deliverable.}
+The \textit{source code} shows Formulate and Apply resources: the design of Section~3 is
+implemented module by module with tools chosen for each phase. The \textit{README} and the
+\textit{language specification} show Identify and Formulate, since they fix the problem
+(tokens, grammar, typing and runtime rules) before any test depends on it. The \textit{test
+suite} is the evidence for Evaluate: each program has an exact expected result, and the
+negative tests check that wrong programs fail in the right phase and at the right place. The
+\textit{flow diagram} summarizes the formulation. The \textit{presentation} demonstrates all
+four elements live, with one valid program and one semantic error.
+
+% ------------------------------------------------------------------ 12
+\newpage
+\section{Appendices}
+\renewcommand{\thesubsection}{\Alph{subsection}}
+
+\subsection{Full Grammar}
+\label{app:grammar}
+
+EBNF, LL(1). \texttt{\{ X \}} is zero or more, \texttt{[ X ]} is optional.
+
+\begin{lstlisting}
+program     = { statement } EOF ;
+statement   = declaration | assignment | if_stmt | while_stmt | print_stmt | block ;
+declaration = type declarator { "," declarator } ";" ;
+declarator  = ID [ "=" expression ] ;
+type        = "int" | "bool" ;
+assignment  = ID "=" expression ";" ;
+if_stmt     = "if" "(" expression ")" block [ "else" ( if_stmt | block ) ] ;
+while_stmt  = "while" "(" expression ")" block ;
+print_stmt  = "print" "(" expression ")" ";" ;
+block       = "{" { statement } "}" ;
+
+expression  = or_expr ;
+or_expr     = and_expr   { "||" and_expr } ;
+and_expr    = equality   { "&&" equality } ;
+equality    = relational { ( "==" | "!=" ) relational } ;
+relational  = additive   { ( "<" | "<=" | ">" | ">=" ) additive } ;
+additive    = term       { ( "+" | "-" ) term } ;
+term        = unary      { ( "*" | "/" ) unary } ;
+unary       = ( "!" | "-" ) unary | primary ;
+primary     = INT | "true" | "false" | ID | "(" expression ")" ;
+
+ID          = [a-zA-Z_][a-zA-Z0-9_]*  (not a keyword)
+INT         = [0-9]+
+\end{lstlisting}
+
+\paragraph{LL(1) check.} The alternatives of \texttt{statement} start with disjoint tokens
+(\texttt{int}/\texttt{bool}, \texttt{ID}, \texttt{if}, \texttt{while}, \texttt{print},
+\texttt{\{}), and so do the alternatives of \texttt{primary} and \texttt{unary}. Each
+repetition \texttt{\{ op X \}} continues only on its own operator tokens, which are not in the
+FOLLOW set of the rule. The optional \texttt{else} is unambiguous because bodies are blocks.
+
+\subsection{TAC Instruction Catalog}
+\label{app:tac}
+
+\begin{longtable}{@{}p{4.6cm}p{1.6cm}p{8.6cm}@{}}
+\toprule
+\textbf{Syntax} & \textbf{Kind} & \textbf{Semantics} \\
+\midrule
+\endhead
+\texttt{x := a} & copy & $\mathit{env}[x] \gets \mathit{val}(a)$ \\
+\texttt{x := a + b} (also \texttt{- * /}) & binary & integer arithmetic; \texttt{/} truncates toward zero; runtime error if $b = 0$ \\
+\texttt{x := a < b} (also \texttt{<= > >= == !=}) & binary & result is \texttt{true} or \texttt{false} \\
+\texttt{x := - a} & unary & integer negation \\
+\texttt{x := ! a} & unary & boolean negation \\
+\texttt{goto L} & goto & $\mathit{pc} \gets \mathit{index}(L)$ \\
+\texttt{if a goto L} & if & jump if $\mathit{val}(a)$ is \texttt{true} \\
+\texttt{ifFalse a goto L} & if & jump if $\mathit{val}(a)$ is \texttt{false} \\
+\texttt{if a relop b goto L} & if & jump if the comparison holds \\
+\texttt{ifFalse a relop b goto L} & if & jump if the comparison does not hold \\
+\texttt{L:} & label & no effect; marks a jump target \\
+\texttt{print a} & print & write $\mathit{val}(a)$ and a newline; booleans as \texttt{true}/\texttt{false} \\
+\texttt{\# text} & comment & ignored (also allowed at the end of a line) \\
+\bottomrule
+\end{longtable}
+
+\noindent\textbf{Operands.} $\mathit{val}(a)$ is the integer for a literal, the boolean for
+\texttt{true}/\texttt{false}, and $\mathit{env}[a]$ otherwise; reading a name that was never
+assigned is a runtime error. Generated names are temporaries \texttt{t1, t2, \ldots}, labels
+\texttt{L1, L2, \ldots}, and storage names \texttt{x}, \texttt{x.1}, \ldots{} for variables.
+\textbf{Execution.} Labels are resolved in a first pass (duplicates and undefined targets are
+errors); execution starts at the first instruction and ends after the last one. A step limit
+(default $10^6$) stops non-terminating programs.
+
+\subsection{Test Runner Output}
+\label{app:runoutput}
+
+Output of \texttt{python scripts/run\_tests.py} for the final version (exit status 0):
+
+\lstinputlisting{transcripts/run_tests.txt}
+
+\subsection{Additional Test Listings}
+\label{app:errors}
+
+\medskip\noindent\textbf{Integration test 12: source, TAC and output.}\par\nopagebreak
+
+\lstinputlisting[language=minilang]{../tests/integration/12_collatz_scopes.src}
+\noindent
+\begin{minipage}[t]{0.48\textwidth}
+\lstinputlisting[language=tac,firstline=1,lastline=23]{../tests/integration/12_collatz_scopes.tac}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\lstinputlisting[language=tac,firstline=24]{../tests/integration/12_collatz_scopes.tac}
+\textbf{Expected and actual output:}
+\lstinputlisting{../tests/integration/12_collatz_scopes.out}
+\end{minipage}
+
+\medskip\noindent\textbf{Integration test 11.}\par\nopagebreak
+
+\noindent
+\begin{minipage}[t]{0.5\textwidth}
+\lstinputlisting[language=minilang]{../tests/integration/11_gcd_fibonacci.src}
+\textbf{Output:}
+\lstinputlisting{../tests/integration/11_gcd_fibonacci.out}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.46\textwidth}
+\lstinputlisting[language=tac]{../tests/integration/11_gcd_fibonacci.tac}
+\end{minipage}
+
+\medskip\noindent\textbf{Control-flow test 07 (nested loops).}\par\nopagebreak
+
+\noindent
+\begin{minipage}[t]{0.52\textwidth}
+\lstinputlisting[language=minilang]{../tests/control/07_nested_loops.src}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.44\textwidth}
+\lstinputlisting[language=tac]{../tests/control/07_nested_loops.tac}
+\end{minipage}
+
+\medskip\noindent\textbf{Error messages of the remaining error tests (13--16, 18).}\par\nopagebreak
+
+\lstinputlisting{transcripts/err_other.txt}
+
+\medskip\noindent\textbf{Runtime error test 17.} Source, then the output of \texttt{run.py}:
+
+\lstinputlisting[language=minilang]{../tests/errors/17_division_by_zero.src}
+\lstinputlisting{transcripts/err17.txt}
+
+\end{document}

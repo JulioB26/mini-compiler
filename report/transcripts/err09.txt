@@ -1,0 +1,4 @@
+semantic error at line 4, col 1: undeclared variable 'total'
+    4 | total = count * 2;
+      | ^
+  hint: declare it before use, e.g. 'int total;'

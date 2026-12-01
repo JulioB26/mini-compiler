@@ -1,0 +1,4 @@
+semantic error at line 5, col 7: operator '+' expects int operands, got int and bool
+    5 | y = x + ok;
+      |       ^
+  hint: arithmetic and ordering only work on int values
