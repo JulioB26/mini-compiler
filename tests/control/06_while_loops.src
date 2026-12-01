@@ -1,0 +1,20 @@
+// Counting loops: sum of 1..10 and 5 factorial.
+int i = 1;
+int sum = 0;
+while (i <= 10) {
+    sum = sum + i;
+    i = i + 1;
+}
+print(sum);
+
+int n = 5;
+int fact = 1;
+while (n > 1) {
+    fact = fact * n;
+    n = n - 1;
+}
+print(fact);
+
+// A loop whose body never runs.
+while (false) { print(999); }
+print(i);
