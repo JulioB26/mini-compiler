@@ -63,12 +63,12 @@
 \vspace{2.2cm}
 \begin{tabular}{rl}
 \textbf{Course:} & Theory of Computation \\[4pt]
-\textbf{Team members:} & [Team member 1] -- [Student ID] \\
- & [Team member 2] -- [Student ID] \\
- & [Team member 3] -- [Student ID] \\[4pt]
+\textbf{Team members:} & Julio Alberto Bonilla Romero -- 178681 \\
+ & Emilio Mattar Rodríguez -- 182407 \\
+ & Diego Becerra Regalado -- 18360 \\[4pt]
 \textbf{Instructor:} & [Instructor name] \\[4pt]
 \textbf{Date:} & November 2026 \\[4pt]
-\textbf{Repository:} & \texttt{[repository URL]} \\[4pt]
+\textbf{Repository:} & \texttt{https://github.com/JulioB26/mini-compiler} \\[4pt]
 \textbf{Release tag:} & \texttt{v1.0} \\
 \end{tabular}
 \vfill
@@ -756,7 +756,7 @@ figure is drawn with TikZ.
 
 \subsection{Version control}
 
-The repository is hosted on GitHub at \texttt{[repository URL]}. The branch model is simple:
+The repository is hosted on GitHub at \texttt{https://github.com/JulioB26/mini-compiler}. The branch model is simple:
 
 \begin{itemize}
   \item \texttt{main} only receives merged, passing work;
@@ -785,9 +785,9 @@ people we merged Build/CI into the front-end role.
 \toprule
 \textbf{Member} & \textbf{Role} & \textbf{Main responsibilities} \\
 \midrule
-{[Team member 1]} & Front end \& build & scanner, parser integration, syntax error messages, scripts, repository and release tag \\
-{[Team member 2]} & Semantics \& code generation & analyzer changes, TAC format, generator, short-circuit logic \\
-{[Team member 3]} & Runtime, docs \& testing & interpreter, test suite, README, specification, report \\
+Julio Alberto Bonilla Romero & Front end \& build & scanner, parser integration, syntax error messages, scripts, repository and release tag \\
+Emilio Mattar Rodríguez & Semantics \& code generation & analyzer changes, TAC format, generator, short-circuit logic \\
+Diego Becerra Regalado & Runtime, docs \& testing & interpreter, test suite, README, specification, report \\
 \bottomrule
 \end{tabularx}
 \caption{Team roles.}
@@ -918,7 +918,7 @@ platform-specific calls; it requires Python 3.10 or newer.
 \noindent\begin{minipage}{\linewidth}
 \noindent\textbf{Getting the code.}\par\nopagebreak
 \begin{lstlisting}
-git clone [repository URL] mini-compiler
+git clone https://github.com/JulioB26/mini-compiler.git mini-compiler
 cd mini-compiler
 git checkout v1.0
 \end{lstlisting}
@@ -950,7 +950,7 @@ git tag -a v1.0 -m "Mini-Lang compiler, final project release"
 git push origin v1.0
 \end{lstlisting}
 \end{minipage}
-Tag link: \texttt{[repository URL]/releases/tag/v1.0}
+Tag link: \texttt{https://github.com/JulioB26/mini-compiler/releases/tag/v1.0}
 
 The report is built by running \texttt{pdflatex ID-S01-M1\_LIS.tex} twice inside
 \texttt{report/}. The appendix listings are read directly from \texttt{../tests} and

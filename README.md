@@ -220,8 +220,8 @@ table.
 
 | Member | Role |
 |---|---|
-| [Team member 1] | Front end and build: scanner, parser integration, scripts, Git |
-| [Team member 2] | Semantics and code generation: analyzer changes, TAC generator |
-| [Team member 3] | Runtime, tests and documentation |
+| Julio Alberto Bonilla Romero | Front end and build: scanner, parser integration, scripts, Git |
+| Emilio Mattar Rodríguez | Semantics and code generation: analyzer changes, TAC generator |
+| Diego Becerra Regalado | Runtime, tests and documentation |
 
-Repository: `[repository URL]` (release tag `v1.0`).
+Repository: <https://github.com/JulioB26/mini-compiler> (release tag `v1.0`).
