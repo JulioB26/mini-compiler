@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 330" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <title>Mini-Lang compiler pipeline</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
+    </marker>
+  </defs>
+  <rect width="980" height="330" fill="#ffffff"/>
+  <text x="490" y="28" text-anchor="middle" font-size="16" font-weight="bold">Mini-Lang compiler: stages and artifacts</text>
+
+  <!-- artifacts (rounded, light) and phases (square, blue) on one row -->
+  <g stroke="#333" stroke-width="1.2">
+    <rect x="15"  y="70" width="90" height="46" rx="10" fill="#f2f2f2"/>
+    <rect x="135" y="70" width="100" height="46" fill="#dbe8f7"/>
+    <rect x="265" y="70" width="100" height="46" fill="#dbe8f7"/>
+    <rect x="395" y="70" width="110" height="46" fill="#dbe8f7"/>
+    <rect x="535" y="70" width="110" height="46" fill="#dbe8f7"/>
+    <rect x="675" y="70" width="90" height="46" rx="10" fill="#f2f2f2"/>
+    <rect x="795" y="70" width="100" height="46" fill="#dbe8f7"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="60"  y="91">source</text><text x="60" y="107">.src</text>
+    <text x="185" y="91">Lexer</text><text x="185" y="107" font-size="11">src/lexer</text>
+    <text x="315" y="91">Parser</text><text x="315" y="107" font-size="11">src/parser</text>
+    <text x="450" y="91">Semantic</text><text x="450" y="107">analyzer</text>
+    <text x="590" y="91">TAC</text><text x="590" y="107">generator</text>
+    <text x="720" y="91">out.tac</text><text x="720" y="107" font-size="11">text file</text>
+    <text x="845" y="91">Interpreter</text><text x="845" y="107" font-size="11">src/runtime</text>
+  </g>
+  <g stroke="#333" stroke-width="1.3" marker-end="url(#arr)">
+    <line x1="105" y1="93" x2="133" y2="93"/>
+    <line x1="235" y1="93" x2="263" y2="93"/>
+    <line x1="365" y1="93" x2="393" y2="93"/>
+    <line x1="505" y1="93" x2="533" y2="93"/>
+    <line x1="645" y1="93" x2="673" y2="93"/>
+    <line x1="765" y1="93" x2="793" y2="93"/>
+    <line x1="895" y1="93" x2="925" y2="93"/>
+  </g>
+  <text x="930" y="97" font-size="12">stdout</text>
+
+  <!-- data passed between phases -->
+  <g font-size="11" fill="#444" text-anchor="middle">
+    <text x="250" y="140">list[Token]</text>
+    <text x="380" y="140">Program (AST)</text>
+    <text x="520" y="140">typed AST</text>
+    <text x="520" y="153">+ storage names</text>
+    <text x="660" y="140">list[Instr]</text>
+  </g>
+
+  <!-- symbol table -->
+  <rect x="395" y="180" width="110" height="40" fill="#fff4d6" stroke="#333" stroke-width="1.2"/>
+  <text x="450" y="198" text-anchor="middle">Symbol table</text>
+  <text x="450" y="212" text-anchor="middle" font-size="11">scoped, name → type, slot</text>
+  <line x1="450" y1="118" x2="450" y2="178" stroke="#333" stroke-width="1.2" stroke-dasharray="4 3"/>
+
+  <!-- error channel -->
+  <rect x="135" y="265" width="510" height="40" fill="#fbe3e3" stroke="#a33" stroke-width="1.2"/>
+  <text x="390" y="283" text-anchor="middle">CompileError(phase, message, line, col, hint)</text>
+  <text x="390" y="298" text-anchor="middle" font-size="11">first error stops the pipeline; scripts print it with the source line and a caret</text>
+  <g stroke="#a33" stroke-width="1.1" stroke-dasharray="4 3" marker-end="url(#arr)">
+    <line x1="185" y1="118" x2="185" y2="263"/>
+    <line x1="315" y1="118" x2="315" y2="263"/>
+    <line x1="430" y1="222" x2="430" y2="263"/>
+  </g>
+  <rect x="795" y="265" width="100" height="40" fill="#fbe3e3" stroke="#a33" stroke-width="1.2"/>
+  <text x="845" y="283" text-anchor="middle">runtime error</text>
+  <text x="845" y="298" text-anchor="middle" font-size="11">TAC line number</text>
+  <line x1="845" y1="118" x2="845" y2="263" stroke="#a33" stroke-width="1.1" stroke-dasharray="4 3" marker-end="url(#arr)"/>
+
+  <!-- script boundaries -->
+  <g font-size="11" fill="#225">
+    <line x1="135" y1="55" x2="645" y2="55" stroke="#225"/>
+    <text x="390" y="50" text-anchor="middle">scripts/compile.py</text>
+    <line x1="795" y1="55" x2="895" y2="55" stroke="#225"/>
+    <text x="845" y="50" text-anchor="middle">scripts/run.py</text>
+  </g>
+</svg>

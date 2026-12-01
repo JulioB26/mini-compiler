@@ -1,0 +1,30 @@
+test                              kind      result
+basic/01_declarations             run       PASS
+basic/02_assignment               run       PASS
+basic/03_arithmetic               run       PASS
+basic/04_bool_expressions         run       PASS
+control/05_if_else                run       PASS
+control/06_while_loops            run       PASS
+control/07_nested_loops           run       PASS
+control/08_short_circuit          run       PASS
+errors/09_undeclared              error     PASS
+errors/10_type_error              error     PASS
+integration/11_gcd_fibonacci      run       PASS
+integration/12_collatz_scopes     run       PASS
+errors/13_lexical_error           error     PASS
+errors/14_syntax_error            error     PASS
+errors/15_duplicate_decl          error     PASS
+errors/16_condition_not_bool      error     PASS
+errors/17_division_by_zero        error     PASS
+errors/18_assign_type_error       error     PASS
+
+golden tests: 18/18 passed
+
+unit tests:
+.............
+----------------------------------------------------------------------
+Ran 13 tests in 0.001s
+
+OK
+
+ALL TESTS PASSED

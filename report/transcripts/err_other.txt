@@ -1,0 +1,25 @@
+lexical error at line 4, col 12: unexpected character '&'
+    4 | bool c = a & b;
+      |            ^
+  hint: logical AND is written '&&'
+
+syntax error at line 3, col 10: expected ';' after assignment
+    3 | x = x + 2
+      |          ^
+  hint: every statement ends with ';'
+
+semantic error at line 4, col 5: 'total' is already declared in this scope (first declared at line 2)
+    4 | int total = 5;
+      |     ^
+  hint: rename one of them or drop the second declaration
+
+semantic error at line 3, col 8: while condition must be bool, got int
+    3 | while (n) {
+      |        ^
+  hint: compare explicitly, e.g. 'x != 0'
+
+semantic error at line 5, col 12: cannot assign a bool value to int variable 'bigger'
+    5 | bigger = x > y;
+      |            ^
+  hint: there are no implicit conversions; bool values cannot be stored in int variables
+

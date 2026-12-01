@@ -1,0 +1,3 @@
+3
+runtime error at TAC line 7: division by zero
+  hint: guard the division, e.g. if (b != 0) { ... }
