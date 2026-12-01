@@ -1,0 +1,14 @@
+// Relational, equality and logical operators in value position.
+int x = 3;
+int y = 8;
+bool lt = x < y;
+bool same = x == y;
+bool both = lt && !same;
+print(lt);
+print(same);
+print(x >= 3);
+print(x != y);
+print(both);
+print(same || x > y);
+print(lt == both);
+print(!(x <= y));
