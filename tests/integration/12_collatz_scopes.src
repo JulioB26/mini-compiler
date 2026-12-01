@@ -1,0 +1,35 @@
+// Integration 2: Collatz steps for 27, integer square root by search,
+// and block scoping with shadowed names.
+int n = 27;
+int steps = 0;
+int peak = n;
+while (n != 1) {
+    if (n - (n / 2) * 2 == 0) {
+        n = n / 2;
+    } else {
+        n = 3 * n + 1;
+    }
+    if (n > peak) { peak = n; }
+    steps = steps + 1;
+}
+print(steps);
+print(peak);
+
+int target = 1000;
+int root = 0;
+while ((root + 1) * (root + 1) <= target) {
+    root = root + 1;
+}
+print(root);
+
+int x = 1;
+{
+    int x = 2;          // shadows the outer x
+    {
+        bool x = false; // shadows again, different type
+        print(x);
+    }
+    x = x + 10;
+    print(x);
+}
+print(x);

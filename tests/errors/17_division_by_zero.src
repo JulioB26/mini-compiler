@@ -1,0 +1,6 @@
+// Runtime error: compiles fine, fails while running.
+int a = 10;
+int b = 3;
+print(a / b);
+b = b - 3;
+print(a / b);

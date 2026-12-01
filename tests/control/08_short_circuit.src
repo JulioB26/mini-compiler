@@ -1,0 +1,23 @@
+// Short-circuit evaluation. Without it, 10 / x would divide by zero.
+int x = 0;
+if (x != 0 && 10 / x > 1) {
+    print(1);
+} else {
+    print(0);
+}
+
+// The right side of || is skipped when the left side is already true.
+if (x == 0 || 10 / x > 1) {
+    print(2);
+}
+
+// Same guard used to compute a bool value instead of a branch.
+bool safe = x == 0 || 100 / x == 5;
+print(safe);
+
+// Negated compound condition in a loop.
+int k = 0;
+while (!(k >= 3 || k == 10)) {
+    k = k + 1;
+}
+print(k);

@@ -1,0 +1,17 @@
+// Nested while + if: print the primes below 20 by trial division.
+// There is no % operator, so a mod b is computed as a - (a / b) * b.
+int n = 2;
+while (n < 20) {
+    bool prime = true;
+    int d = 2;
+    while (d * d <= n && prime) {
+        if (n - (n / d) * d == 0) {
+            prime = false;
+        }
+        d = d + 1;
+    }
+    if (prime) {
+        print(n);
+    }
+    n = n + 1;
+}

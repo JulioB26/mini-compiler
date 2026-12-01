@@ -1,0 +1,4 @@
+// Lexical error: a single '&' is not a token.
+bool a = true;
+bool b = false;
+bool c = a & b;

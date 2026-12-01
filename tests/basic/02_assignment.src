@@ -1,0 +1,10 @@
+// Assignment, including the example from the assignment handout.
+int a;
+int x;
+a = 5;
+x = a + 3;
+print(x);
+x = x + x;
+print(x);
+a = x;
+print(a);

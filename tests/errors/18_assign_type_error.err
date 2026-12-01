@@ -1,0 +1,1 @@
+semantic error at line 5, col 12: cannot assign a bool value to int variable 'bigger'

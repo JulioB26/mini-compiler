@@ -1,0 +1,13 @@
+// Declarations: default values, initializers, and grouped declarations.
+int a;
+bool flag;
+int b = 42;
+bool ready = true;
+int c, d = 7;
+
+print(a);
+print(flag);
+print(b);
+print(ready);
+print(c);
+print(d);
