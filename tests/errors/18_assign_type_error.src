@@ -1,0 +1,5 @@
+// Semantic error: storing a comparison result in an int variable.
+int x = 5;
+int y = 2;
+int bigger;
+bigger = x > y;

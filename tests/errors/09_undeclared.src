@@ -1,0 +1,5 @@
+// Semantic error: 'total' is used but never declared.
+int count = 3;
+count = count + 1;
+total = count * 2;
+print(total);

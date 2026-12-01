@@ -1,0 +1,5 @@
+// Semantic error: while conditions must be bool, there is no int-to-bool conversion.
+int n = 3;
+while (n) {
+    n = n - 1;
+}

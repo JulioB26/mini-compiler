@@ -1,0 +1,4 @@
+// Syntax error: missing ';' at the end of line 3.
+int x = 1;
+x = x + 2
+print(x);

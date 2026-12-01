@@ -1,0 +1,4 @@
+// Semantic error: the same name declared twice in one scope.
+int total = 0;
+bool done = false;
+int total = 5;

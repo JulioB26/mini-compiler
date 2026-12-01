@@ -1,0 +1,5 @@
+// Semantic error: an int and a bool cannot be added.
+int x = 4;
+bool ok = true;
+int y;
+y = x + ok;
